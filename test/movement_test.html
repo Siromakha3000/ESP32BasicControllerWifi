@@ -1,0 +1,54 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>CarBot WASD Control</title>
+	<style>
+		body { font-family: Arial, sans-serif; text-align: center; margin-top: 40px; }
+		h1 { margin-bottom: 30px; }
+		.info { margin-top: 20px; color: #555; }
+		.key { font-weight: bold; color: #0078D7; }
+	</style>
+</head>
+<body>
+	<h1>CarBot WASD Control</h1>
+	<div class="info">
+		Use <span class="key">W</span>, <span class="key">A</span>, <span class="key">S</span>, <span class="key">D</span> keys to move the robot.<br>
+		Hold a key to keep moving. Release to stop.
+	</div>
+	<script>
+		// Map keys to endpoints
+		const BASE_URL = 'http://192.168.4.1';
+		const keyMap = {
+			'w': '/forward',
+			'a': '/left',
+			's': '/backward',
+			'd': '/right'
+		};
+		let keyDown = false;
+
+		function sendRequest(endpoint) {
+			fetch(BASE_URL + endpoint).catch(() => {});
+		}
+
+		document.addEventListener('keydown', (e) => {
+			const key = e.key.toLowerCase();
+			if (keyMap[key] && !keyDown) {
+				e.preventDefault();
+				keyDown = true;
+				sendRequest(keyMap[key]);
+			}
+		});
+
+		document.addEventListener('keyup', (e) => {
+			const key = e.key.toLowerCase();
+			if (keyMap[key]) {
+				e.preventDefault();
+				keyDown = false;
+				sendRequest('/stop');
+			}
+		});
+	</script>
+</body>
+</html>

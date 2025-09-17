@@ -1,88 +1,111 @@
-// #include <Arduino.h>
-// #include <WiFi.h>
-// #include <WebServer.h>
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
 
-// const char* ssid = "CarBot";
-// const char* password = "12345678";
+const char* ssid = "CarBot";
+const char* password = "12345678";
 
-// WebServer server(80);
+WebServer server(80);
 
-// // Motor pins
-// int IN1 = 35;
-// int IN2 = 34;
-// int IN3 = 27;
-// int IN4 = 25;
+// Motor pins
+int IN1 = 23;
+int IN2 = 22;
+int IN3 = 1;
+int IN4 = 3;
 
-// // Motor control functions
-// void move_forward() {
-//   digitalWrite(IN1, HIGH);
-//   digitalWrite(IN2, LOW);
-//   digitalWrite(IN3, HIGH);
-//   digitalWrite(IN4, LOW);
-// }
-// void move_backward() {
-//   digitalWrite(IN1, LOW);
-//   digitalWrite(IN2, HIGH);
-//   digitalWrite(IN3, LOW);
-//   digitalWrite(IN4, HIGH);
-// }
-// void move_left() {
-//   digitalWrite(IN1, LOW);
-//   digitalWrite(IN2, HIGH);
-//   digitalWrite(IN3, HIGH);
-//   digitalWrite(IN4, LOW);
-// }
-// void move_right() {
-//   digitalWrite(IN1, HIGH);
-//   digitalWrite(IN2, LOW);
-//   digitalWrite(IN3, LOW);
-//   digitalWrite(IN4, HIGH);
-// }
-// void stopMotors() {
-//   digitalWrite(IN1, LOW);
-//   digitalWrite(IN2, LOW);
-//   digitalWrite(IN3, LOW);
-//   digitalWrite(IN4, LOW);
-// }
 
-// void setup() {
-//   Serial.begin(115200);
+// State machine for car movement
+enum CarState {
+  STOP,
+  FORWARD,
+  BACKWARD,
+  LEFT,
+  RIGHT
+};
 
-//   pinMode(IN1, OUTPUT);
-//   pinMode(IN2, OUTPUT);
-//   pinMode(IN3, OUTPUT);
-//   pinMode(IN4, OUTPUT);
-//   digitalWrite(IN1, LOW);
-//   digitalWrite(IN2, LOW);
-//   digitalWrite(IN3, LOW);
-//   digitalWrite(IN4, LOW);
+CarState currentState = STOP;
+CarState lastState = STOP;
 
-//   WiFi.softAP(ssid, password);
-//   Serial.println("WiFi hotspot started");
-//   Serial.println(WiFi.softAPIP());
+void applyState(CarState state) {
+  switch (state) {
+    case RIGHT:
+      digitalWrite(IN1, HIGH);
+      digitalWrite(IN2, LOW);
+      digitalWrite(IN3, HIGH);
+      digitalWrite(IN4, LOW);
+      break;
+    case LEFT:
+      digitalWrite(IN1, LOW);
+      digitalWrite(IN2, HIGH);
+      digitalWrite(IN3, LOW);
+      digitalWrite(IN4, HIGH);
+      break;
+    case FORWARD:
+      digitalWrite(IN1, LOW);
+      digitalWrite(IN2, HIGH);
+      digitalWrite(IN3, HIGH);
+      digitalWrite(IN4, LOW);
+      break;
+    case BACKWARD:
+      digitalWrite(IN1, HIGH);
+      digitalWrite(IN2, LOW);
+      digitalWrite(IN3, LOW);
+      digitalWrite(IN4, HIGH);
+      break;
+    case STOP:
+    default:
+      digitalWrite(IN1, LOW);
+      digitalWrite(IN2, LOW);
+      digitalWrite(IN3, LOW);
+      digitalWrite(IN4, LOW);
+      break;
+  }
+}
 
-//   server.on("/", []() {
-//     server.send(200, "text/html",
-//       "<h1>CarBot Control</h1>"
-//       "<button onclick=\"location.href='/forward'\">Forward</button>"
-//       "<button onclick=\"location.href='/backward'\">Backward</button>"
-//       "<button onclick=\"location.href='/left'\">Left</button>"
-//       "<button onclick=\"location.href='/right'\">Right</button>"
-//       "<button onclick=\"location.href='/stop'\">Stop</button>"
-//     );
-//   });
+void setup() {
+  Serial.begin(115200);
 
-//   server.on("/forward", []() { move_forward(); server.send(200, "text/plain", "Forward"); });
-//   server.on("/backward", []() { move_backward(); server.send(200, "text/plain", "Backward"); });
-//   server.on("/left", []() { move_left(); server.send(200, "text/plain", "Left"); });
-//   server.on("/right", []() { move_right(); server.send(200, "text/plain", "Right"); });
-//   server.on("/stop", []() { stopMotors(); server.send(200, "text/plain", "Stop"); });
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
 
-//   server.begin();
-//   // move_forward(); // Start moving forward immediately
-//   Serial.println("HTTP server started");
-// }
+  WiFi.softAP(ssid, password);
+  Serial.println("WiFi hotspot started");
+  Serial.println(WiFi.softAPIP());
 
-// void loop() {
-//   server.handleClient();
-// }
+  server.on("/", []() {
+    server.send(200, "text/html",
+      "<h1>CarBot Control</h1>"
+      "<button onclick=\"location.href='/forward'\">Forward</button>"
+      "<button onclick=\"location.href='/backward'\">Backward</button>"
+      "<button onclick=\"location.href='/left'\">Left</button>"
+      "<button onclick=\"location.href='/right'\">Right</button>"
+      "<button onclick=\"location.href='/stop'\">Stop</button>"
+    );
+  });
+
+
+  server.on("/forward", []() { currentState = FORWARD; server.send(200, "text/plain", "Forward"); });
+  server.on("/backward", []() { currentState = BACKWARD; server.send(200, "text/plain", "Backward"); });
+  server.on("/left", []() { currentState = LEFT; server.send(200, "text/plain", "Left"); });
+  server.on("/right", []() { currentState = RIGHT; server.send(200, "text/plain", "Right"); });
+  server.on("/stop", []() { currentState = STOP; server.send(200, "text/plain", "Stop"); });
+
+  server.begin();
+  // move_forward(); // Start moving forward immediately
+  Serial.println("HTTP server started");
+}
+
+void loop() {
+  server.handleClient();
+  // Only update motors if state changed
+  if (currentState != lastState) {
+    applyState(currentState);
+    lastState = currentState;
+  }
+}
