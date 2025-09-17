@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+	<title>CarBot Phone Control</title>
+	<style>
+		:root {
+			--bg: #0f1115;
+			--panel: #161a22;
+			--accent: #2d72f0;
+			--accent-pressed: #1b55bf;
+			--danger: #d43c3c;
+			--danger-pressed: #b32f2f;
+			--text: #e6eaf2;
+			--muted: #98a2b3;
+			--shadow: 0 8px 20px rgba(0,0,0,0.35);
+		}
+
+		html, body {
+			height: 100%;
+			margin: 0;
+			background: var(--bg);
+			color: var(--text);
+			font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+			-webkit-user-select: none;
+			user-select: none;
+			-webkit-touch-callout: none;
+		}
+
+		.wrap {
+			min-height: 100%;
+			display: grid;
+			grid-template-rows: auto 1fr auto;
+			gap: 16px;
+			padding: 16px;
+			box-sizing: border-box;
+		}
+
+		h1 {
+			font-size: 22px;
+			text-align: center;
+			margin: 4px 0 0;
+			font-weight: 600;
+			letter-spacing: 0.2px;
+		}
+
+		.info {
+			text-align: center;
+			color: var(--muted);
+			font-size: 14px;
+			margin-top: -6px;
+		}
+
+		.pad {
+			display: grid;
+			grid-template-columns: 1fr 1fr 1fr;
+			grid-template-rows: 1fr 1fr 1fr;
+			gap: 16px;
+			max-width: 540px;
+			margin: 0 auto;
+			width: 100%;
+			touch-action: none; /* prevent scroll while pressing */
+		}
+
+		.cell { position: relative; }
+
+		.btn {
+			width: 100%;
+			height: 100%;
+			min-height: 84px; /* comfortable for phone */
+			border: none;
+			border-radius: 16px;
+			background: var(--panel);
+			color: var(--text);
+			font-size: 18px;
+			font-weight: 600;
+			box-shadow: var(--shadow);
+			touch-action: none;
+			outline: none;
+			transition: transform 80ms ease, background 80ms ease;
+		}
+		.btn.primary { background: linear-gradient(180deg, #2d72f0, #1e5bd4); }
+		.btn.primary:active, .btn.primary[data-active="1"] { background: var(--accent-pressed); transform: translateY(1px) scale(0.99); }
+
+		.btn.secondary { background: linear-gradient(180deg, #2a2f3a, #222633); }
+		.btn.secondary:active, .btn.secondary[data-active="1"] { background: #1b2030; transform: translateY(1px) scale(0.99); }
+
+		.btn.stop { background: linear-gradient(180deg, #e64a4a, #c73838); }
+		.btn.stop:active, .btn.stop[data-active="1"] { background: var(--danger-pressed); transform: translateY(1px) scale(0.99); }
+
+		.footer {
+			text-align: center;
+			color: var(--muted);
+			font-size: 12px;
+		}
+
+		/* Make the middle cells bigger for easier hit targets */
+		.pad .cell.up { grid-column: 2 / 3; grid-row: 1 / 2; }
+		.pad .cell.left { grid-column: 1 / 2; grid-row: 2 / 3; }
+		.pad .cell.right { grid-column: 3 / 4; grid-row: 2 / 3; }
+		.pad .cell.down { grid-column: 2 / 3; grid-row: 3 / 4; }
+		.pad .cell.center { grid-column: 2 / 3; grid-row: 2 / 3; }
+
+		@media (min-height: 720px) {
+			.btn { min-height: 110px; font-size: 20px; }
+		}
+	</style>
+</head>
+<body>
+	<div class="wrap">
+		<div>
+			<h1>CarBot Phone Control</h1>
+			<div class="info">Press and hold a button to move. Release anywhere to stop.</div>
+		</div>
+
+		<div class="pad" id="pad">
+			<div class="cell up"><button class="btn primary" data-endpoint="/forward">▲ Forward</button></div>
+			<div class="cell left"><button class="btn secondary" data-endpoint="/left">◀ Left</button></div>
+			<div class="cell center"><button class="btn stop" data-endpoint="/stop">■ Stop</button></div>
+			<div class="cell right"><button class="btn secondary" data-endpoint="/right">Right ▶</button></div>
+			<div class="cell down"><button class="btn primary" data-endpoint="/backward">▼ Back</button></div>
+		</div>
+
+		<div class="footer">Target: http://192.168.4.1</div>
+	</div>
+
+	<script>
+		// Configure your ESP32 base URL
+		const BASE_URL = 'http://192.168.4.1';
+
+		// Only need to fire on press and on release (stop)
+		function send(endpoint) {
+			// Fire-and-forget. We don't need the response body.
+			fetch(BASE_URL + endpoint, { method: 'GET', mode: 'no-cors', keepalive: true }).catch(() => {});
+		}
+
+		let activePointer = null; // track a single active interaction
+		let isMoving = false;
+
+		function press(endpoint, btn, pointerId) {
+			if (!endpoint) return;
+			activePointer = pointerId;
+			isMoving = endpoint !== '/stop';
+			btn && btn.setAttribute('data-active', '1');
+			send(endpoint);
+		}
+
+		function release() {
+			if (!isMoving) return;
+			isMoving = false;
+			// clear visual state
+			document.querySelectorAll('.btn[data-active="1"]').forEach(b => b.removeAttribute('data-active'));
+			send('/stop');
+		}
+
+		// Wire up buttons with Pointer Events (works for touch and mouse)
+		const buttons = Array.from(document.querySelectorAll('.btn'));
+		buttons.forEach(btn => {
+			const endpoint = btn.dataset.endpoint;
+
+			// Pointer down starts the action
+			btn.addEventListener('pointerdown', (e) => {
+				e.preventDefault();
+				btn.setPointerCapture && btn.setPointerCapture(e.pointerId);
+				press(endpoint, btn, e.pointerId);
+			}, { passive: false });
+
+			// If the user releases or leaves the button, stop
+			const endHandler = (e) => {
+				if (activePointer !== null && e.pointerId !== activePointer) return; // ignore other pointers
+				release();
+				activePointer = null;
+				btn.releasePointerCapture && btn.releasePointerCapture(e.pointerId);
+			};
+			btn.addEventListener('pointerup', endHandler);
+			btn.addEventListener('pointercancel', endHandler);
+			btn.addEventListener('pointerleave', (e) => {
+				// Only stop if this button initiated movement
+				if (btn.getAttribute('data-active') === '1') endHandler(e);
+			});
+		});
+
+		// Global safeguards: releasing anywhere stops the robot
+		window.addEventListener('pointerup', () => { release(); activePointer = null; });
+		document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+		window.addEventListener('pagehide', release);
+		window.addEventListener('blur', release);
+
+		// Prevent context menu on long-press
+		window.addEventListener('contextmenu', (e) => e.preventDefault());
+	</script>
+</body>
+</html>
+
